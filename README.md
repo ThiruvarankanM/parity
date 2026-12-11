@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/img/logo.png" alt="Parity logo" width="120">
+
 # Parity
 
 ### Port a backend to a new language. Prove it behaves the same.
