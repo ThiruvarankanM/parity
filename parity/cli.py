@@ -1,9 +1,17 @@
 import argparse
 import importlib.util
+import os
+import shutil
 import signal
+import socket
+import sqlite3
 import subprocess
 import sys
+import time
 from pathlib import Path
+
+import psycopg
+import yaml
 
 from . import analyze, config, db, engine, findings, importer, redact, report, simulate
 from .engine import wait_port
@@ -190,6 +198,87 @@ def cmd_agent(cfg, conn, args):
             print(f"  {o.note}")
 
 
+def _free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def _ensure_db(url: str):
+    info = psycopg.conninfo.conninfo_to_dict(url)
+    name = info.get("dbname")
+    with psycopg.connect(**{**info, "dbname": "postgres"}, autocommit=True) as conn:
+        if not conn.execute("SELECT 1 FROM pg_database WHERE datname = %s", (name,)).fetchone():
+            conn.execute(f'CREATE DATABASE "{name}"')
+
+
+def _step(text: str):
+    print(f"\n\033[1m{text}\033[0m")
+
+
+def cmd_demo(args):
+    sys.stdout.reconfigure(line_buffering=True)
+    work = Path(args.dir).resolve()
+    work.mkdir(parents=True, exist_ok=True)
+    src = Path(__file__).parent / "demo"
+    for name in ("old_app.py", "new_app.py", "seed.sql", "traffic.py"):
+        shutil.copy(src / name, work / name)
+    seed = work / "seed.db"
+    seed.unlink(missing_ok=True)
+    with sqlite3.connect(seed) as c:
+        c.executescript((work / "seed.sql").read_text())
+    _ensure_db(args.store)
+
+    ports = {"old": _free_port(), "new": _free_port()}
+    sides = {side: {"url": f"http://127.0.0.1:{port}",
+                    "reset": {"kind": "sqlite", "file": f"{side}.db", "snapshot": "seed.db"}}
+             for side, port in ports.items()}
+    sides["new"]["cmd"] = [sys.executable, "new_app.py", str(ports["new"]), "new.db"]
+    (work / "parity.yaml").write_text(yaml.safe_dump({
+        "target": "demo-shop", "store": args.store, "traffic": "traffic.py", **sides,
+        "endpoints": ["GET /products", "GET /products/:id", "POST /carts", "GET /carts/:id"],
+    }, sort_keys=False))
+    cfg = config.load(work / "parity.yaml")
+
+    procs = []
+    for side, port in ports.items():
+        shutil.copy(seed, work / f"{side}.db")
+        procs.append(subprocess.Popen([sys.executable, f"{side}_app.py", str(port), f"{side}.db"],
+                                      cwd=work))
+    try:
+        for port in ports.values():
+            wait_port("127.0.0.1", port)
+        name = f"demo-{int(time.time())}"
+        with db.connect(cfg.store) as conn:
+            _step("1/4 Record: shoppers use the OLD shop through Parity's recording proxy")
+            os.chdir(work)
+            cmd_record(cfg, conn, argparse.Namespace(name=name, sessions=6, seed=7,
+                                                     port=_free_port()))
+            _step("2/4 Baseline: replay OLD against itself to learn what is just noise")
+            cmd_baseline(cfg, conn, argparse.Namespace(recording=name, by="endpoints"))
+            _step("3/4 Replay: same sessions against the REWRITE")
+            rec = db.recording_id(conn, name)
+            run_id = db.create_run(conn, rec, ["new"], label="demo",
+                                   baseline=db.latest_baseline(conn, rec))
+            _replay_and_analyze(cfg, conn, run_id, "endpoints")
+            _step("4/4 What changed (one example of each difference)")
+            seen = set()
+            for row in db.mismatches(conn, run_id, None, None, 100):
+                text = report.mismatch_text(row)
+                # "kind $.path" of each diff line, with list indexes folded together
+                kinds = {" ".join(line.split()[:2]).split("[")[0]
+                         for line in text.splitlines()[1:]}
+                if not kinds <= seen:
+                    seen |= kinds
+                    print(text)
+    finally:
+        for proc in procs:
+            proc.terminate()
+    print(f"\nThe rewrite has 3 bugs. Fix them in {work / 'new_app.py'}, then run\n"
+          f"  cd {work} && parity replay --recording {name} --start\n"
+          f"and watch the score climb to 100%.")
+
+
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="parity")
     p.add_argument("-c", "--config", default="parity.yaml")
@@ -258,6 +347,11 @@ def parser() -> argparse.ArgumentParser:
     s = sub.add_parser("redact", help="replace emails, cards and `redact:` fields with fakes")
     s.add_argument("--recording", required=True)
 
+    s = sub.add_parser("demo", help="run the whole flow on a tiny built-in shop and its rewrite")
+    s.add_argument("--dir", default="parity-demo", help="where to put the demo files")
+    s.add_argument("--store", default=os.environ.get("PARITY_STORE",
+                                                     "postgresql://localhost:5432/parity_demo"))
+
     s = sub.add_parser("runs", help="list runs of a recording")
     s.add_argument("--recording", required=True)
     return p
@@ -273,6 +367,8 @@ COMMANDS = {
 
 def main(argv: list[str] | None = None):
     args = parser().parse_args(argv)
+    if args.cmd == "demo":
+        return cmd_demo(args)
     cfg = config.load(args.config)
     with db.connect(cfg.store) as conn:
         COMMANDS[args.cmd](cfg, conn, args)
