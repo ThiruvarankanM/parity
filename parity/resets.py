@@ -24,7 +24,8 @@ def _mssql(r, url):
     host = f"{u.hostname or 'localhost'},{u.port or 1433}"
     db = u.path.lstrip("/")
     db_flag = f"-d {quote(db)} " if db else ""
-    return f"{pw}sqlcmd -S {quote(host)} -U {quote(u.username or 'sa')} {db_flag}-i {quote(r['sql'])} -b"
+    return (f"{pw}sqlcmd -S {quote(host)} -U {quote(u.username or 'sa')} "
+            f"{db_flag}-i {quote(r['sql'])} -b")
 
 
 def _mongodb(r, url):
