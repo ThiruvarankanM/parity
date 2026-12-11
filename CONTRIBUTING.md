@@ -35,11 +35,18 @@ How the pieces fit: [docs/DESIGN.md](docs/DESIGN.md). Config reference: [docs/US
 
 ## Pull requests
 
+**Comment on the issue first** ("I'd like to take this"), so two people don't do the same
+work. Wait for a reply before starting anything that isn't labelled good first issue.
+
 - One change per PR, with a test that fails without it.
 - `make lint` and `make test` pass.
 - Keep code plain: short functions, no comments unless the logic needs one.
 - Update `docs/USING.md` when you add config, and `CHANGELOG.md` under "Unreleased".
 - Never commit recordings with real user data, API keys or `.env` files.
+
+AI tools are welcome, but you own the PR: run the tests yourself, check every command you
+put in docs actually works, and be ready to explain the change. PRs that don't pass CI,
+duplicate an open PR, or were clearly never run get closed with a short note.
 
 Agent runs spend API credits. Tests never call the Claude API; keep it that way.
 

@@ -14,7 +14,7 @@ The flow:
 ## Prerequisites
 
 - Python 3.12+, Go 1.26+, and a Postgres for Parity's own store
-- Parity: `uv tool install git+https://github.com/ThiruvarankanM/parity@v0.1.0`
+- Parity: `uv tool install git+https://github.com/ThiruvarankanM/parity@v0.2.0`
 - `pip install flask`, `npm i express better-sqlite3`, and the `sqlite3` CLI
 
 ## 1. The old service (Flask)

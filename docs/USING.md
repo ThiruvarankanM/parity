@@ -178,7 +178,7 @@ Fail a pull request when parity drops. The store must already hold the recording
 baseline, so point `store:` at a database CI can reach (e.g. `store: ${PARITY_STORE}`):
 
 ```yaml
-- uses: ThiruvarankanM/parity@v0.1.0
+- uses: ThiruvarankanM/parity@v0.2.0
   env:
     PARITY_STORE: ${{ secrets.PARITY_STORE }}
   with:

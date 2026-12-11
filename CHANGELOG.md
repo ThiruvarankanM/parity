@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.2.0 — 2026-12-11
+
+First release with community contributions.
+
+### Added
+- `parity report --format markdown|json`, for PR comments and scripts (#11).
+- Postman v2.1 collections in `parity import`, with `--env` for environment files (#12).
+- Reset presets for SQL Server (`mssql`) and Elasticsearch (#13, #14).
+- [Tutorial](docs/TUTORIAL.md): port a Flask app to Express and reach 100%, every output real (#15).
+
 ## 0.1.0 — 2026-12-11
 
 First public release.

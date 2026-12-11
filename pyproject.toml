@@ -1,6 +1,6 @@
 [project]
 name = "parity"
-version = "0.1.0"
+version = "0.2.0"
 description = "Port a backend to a new language and prove it behaves the same."
 license = "MIT"
 requires-python = ">=3.12"
