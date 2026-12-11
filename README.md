@@ -15,6 +15,30 @@ replays the same traffic against both, and loops until every response matches.
 
 **Live results:** [thiruvarankanm.github.io/parity](https://thiruvarankanm.github.io/parity/) (read-only snapshot of the real runs)
 
+## Try it in one minute
+
+Needs Go 1.26+ and a running Postgres. No config needed.
+
+```sh
+uv tool install git+https://github.com/ThiruvarankanM/parity
+parity demo
+```
+
+It starts a small shop API and an "AI rewrite" of it with 3 hidden bugs, records 36 requests,
+and replays them against both. The rewrite scores 38.9%, and Parity shows each bug:
+
+```text
+GET /products/1
+  type     $.price: 49.99 -> '49.99'
+GET /products/99
+  status   $: 404 -> 200
+POST /carts
+  value    $.total: 239.89 -> 239.89000000000001
+```
+
+Fix the bugs in `parity-demo/new_app.py`, run the replay command it prints, and watch the score reach 100%.
+Postgres not on `localhost:5432`? Pass `--store postgresql://...` or set `PARITY_STORE`.
+
 ## Quick start
 
 Needs Python 3.12+, Go 1.26+ and a Postgres for Parity's own store. Your services can be in any language.
