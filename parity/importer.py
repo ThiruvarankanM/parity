@@ -187,25 +187,89 @@ def from_openapi(text: str) -> list[dict]:
             for i, (_, u, m, q, h, b) in enumerate(ops)]
 
 
+def _postman_env(text: str | None) -> dict[str, str]:
+    data = json.loads(text) if text else {}
+    if isinstance(data.get("values"), list):
+        return {v["key"]: str(v.get("value", "")) for v in data["values"]
+                if v.get("enabled", True) and "key" in v}
+    return {str(k): str(v) for k, v in data.items()}
+
+
+def from_postman(text: str, env: str | None = None) -> list[dict]:
+    col = json.loads(text)
+    vars_ = {
+        v["key"]: str(v.get("value", ""))
+        for v in col.get("variable", [])
+        if "key" in v
+    }
+    vars_.update(_postman_env(env))
+
+    def sub(s: str) -> str:
+        return re.sub(r"\{\{([^}]+)\}\}", lambda m: vars_.get(m.group(1).strip(), m.group(0)), s)
+
+    out = []
+
+    def walk(items: list[dict], folder: str) -> None:
+        for it in items:
+            if "item" in it:
+                walk(it["item"], it.get("name") or folder)
+                continue
+            req = it.get("request")
+            if not req:
+                continue
+            if isinstance(req, str):
+                method, raw_url, hdrs, body = "GET", sub(req), [], b""
+            else:
+                method = req.get("method", "GET")
+                u = req.get("url", "")
+                raw_url = sub(u.get("raw", "") if isinstance(u, dict) else str(u))
+                hdrs = [
+                    (h["key"], sub(str(h.get("value", ""))))
+                    for h in req.get("header", [])
+                    if not h.get("disabled") and "key" in h
+                ]
+                b = req.get("body") or {}
+                mode = b.get("mode")
+                if mode == "raw":
+                    body = sub(b.get("raw", "")).encode()
+                elif mode == "urlencoded":
+                    pairs = [
+                        f"{sub(p['key'])}={sub(str(p.get('value', '')))}"
+                        for p in b.get("urlencoded", [])
+                        if not p.get("disabled") and "key" in p
+                    ]
+                    body = "&".join(pairs).encode()
+                else:
+                    body = b""
+            out.append(_ex(folder, len(out), method, raw_url, _headers(hdrs), body))
+
+    walk(col.get("item", []), "postman")
+    return out
+
+
 def detect(path: Path) -> str:
     name = path.name.lower()
     if name.endswith(".har"):
         return "har"
     if name.endswith(".gor"):
         return "goreplay"
+    if name.endswith(".json") and "schema.getpostman.com" in path.read_text(errors="replace"):
+        return "postman"
     if name.endswith((".yaml", ".yml", ".json")):
         return "openapi"
     return "log"
 
 
 def load(path: Path, fmt: str | None = None, gap: float = 1800,
-         headers: dict[str, str] | None = None) -> list[dict]:
+         headers: dict[str, str] | None = None,
+         env: str | None = None) -> list[dict]:
     fmt = fmt or detect(path)
     data = path.read_bytes()
     items = {"har": lambda: from_har(data.decode()),
              "goreplay": lambda: from_goreplay(data),
              "log": lambda: from_access_log(data.decode("utf-8", "replace")),
-             "openapi": lambda: from_openapi(data.decode())}[fmt]()
+             "openapi": lambda: from_openapi(data.decode()),
+             "postman": lambda: from_postman(data.decode(), env=env)}[fmt]()
     for it in items:
         it["headers"].update(headers or {})
     return sessions(items, gap)

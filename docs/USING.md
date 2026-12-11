@@ -34,6 +34,7 @@ Each session is replayed after a reset, so both sides start from the same state.
 reset: {kind: sqlite, file: data/app.db, snapshot: seed.db}         # copy a clean file back
 reset: {kind: postgres, url: "postgresql://…/app", sql: reset.sql}
 reset: {kind: mysql, url: "mysql://root:pw@localhost:3306/app", sql: reset.sql}
+reset: {kind: mssql, url: "mssql://sa:pw@localhost:1433/app", sql: reset.sql}
 reset: {kind: mongodb, url: "mongodb://localhost/app", dump: seed/}  # drop, then mongorestore
 reset: {kind: redis, url: "redis://localhost:6379/0"}               # FLUSHDB
 reset: {kind: elasticsearch, url: "http://localhost:9200", index: shop, bulk: seed.ndjson}  # delete, then _bulk
@@ -56,6 +57,7 @@ Three ways in:
 | GoReplay capture (`gor --output-file`) | `parity import requests.gor --name r1` |
 | nginx / Apache access log (combined) | `parity import access.log --name r1` (GET/HEAD only: logs have no bodies) |
 | OpenAPI 3 / Swagger 2 spec | `parity import openapi.yaml --name r1 --header "Authorization: Bearer x"` |
+| Postman v2.1 collection | `parity import api.postman_collection.json --name r1 --env dev.postman_environment.json` |
 
 Requests are grouped into sessions by client (IP, or the `X-Parity-Session` header) and
 split after `--gap` seconds of quiet (default 1800). Recorded responses are optional: the

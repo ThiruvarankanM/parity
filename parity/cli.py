@@ -90,7 +90,8 @@ def cmd_import(cfg, conn, args):
     db.migrate(conn)
     extra = dict(h.split(":", 1) for h in args.header)
     items = importer.load(Path(args.file), args.format, args.gap,
-                          {k.strip().lower(): v.strip() for k, v in extra.items()})
+                          {k.strip().lower(): v.strip() for k, v in extra.items()},
+                          Path(args.env).read_text() if args.env else None)
     if not items:
         sys.exit(f"no requests found in {args.file}")
     rec = db.create_recording(conn, args.name, cfg.target)
@@ -135,7 +136,12 @@ def cmd_report(cfg, conn, args):
     run = db.get_run(conn, args.run)
     if not run["summary"]:
         sys.exit(f"run {args.run} has no results (status {run['status']})")
-    print(report.table(run["summary"], args.by))
+    if args.format == "markdown":
+        print(report.markdown_table(run["summary"], args.by))
+    elif args.format == "json":
+        print(report.json_report(run["summary"]))
+    else:
+        print(report.table(run["summary"], args.by))
 
 
 def cmd_mismatches(cfg, conn, args):
@@ -197,12 +203,14 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--seed", type=int, default=7)
     s.add_argument("--port", type=int, default=3100)
 
-    s = sub.add_parser("import", help="make a recording from HAR, GoReplay, access log or OpenAPI")
+    s = sub.add_parser("import", help="make a recording from HAR, GoReplay, access log, "
+                                      "OpenAPI or Postman")
     s.add_argument("file")
     s.add_argument("--name", required=True)
-    s.add_argument("--format", choices=["har", "goreplay", "log", "openapi"])
+    s.add_argument("--format", choices=["har", "goreplay", "log", "openapi", "postman"])
     s.add_argument("--gap", type=float, default=1800, help="seconds of quiet that end a session")
     s.add_argument("--header", action="append", default=[], help="add to every request, 'K: V'")
+    s.add_argument("--env", help="Postman environment JSON file")
 
     for name, help_ in (("baseline", "replay old twice to learn noise"),
                         ("replay", "replay against the new service and score it")):
@@ -226,6 +234,7 @@ def parser() -> argparse.ArgumentParser:
     s = sub.add_parser("report", help="print a run's parity table")
     s.add_argument("--run", type=int, required=True)
     s.add_argument("--by", choices=["endpoints", "groups"], default="endpoints")
+    s.add_argument("--format", choices=["text", "markdown", "json"], default="text")
 
     s = sub.add_parser("mismatches", help="show mismatching requests of a run")
     s.add_argument("--run", type=int, required=True)

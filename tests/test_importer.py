@@ -75,3 +75,55 @@ def test_load_saves(conn, tmp_path):
     rec = db.create_recording(conn, "imp", "demo")
     db.save_exchanges(conn, rec, importer.load(f))
     assert [r["url"] for r in db.requests(conn, rec)] == ["/api/users?a=1", "/api/users"]
+
+
+POSTMAN = {
+    "info": {"name": "demo",
+             "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
+    "variable": [{"key": "base", "value": "http://localhost:8080"},
+                 {"key": "token", "value": "old"}],
+    "item": [
+        {
+            "name": "auth",
+            "item": [
+                {
+                    "name": "login",
+                    "request": {
+                        "method": "POST",
+                        "url": {"raw": "{{base}}/login"},
+                        "header": [{"key": "Content-Type", "value": "application/json"}],
+                        "body": {"mode": "raw", "raw": '{"user":"{{user}}"}'},
+                    },
+                },
+                {
+                    "name": "me",
+                    "request": {
+                        "method": "GET",
+                        "url": "{{base}}/me",
+                        "header": [{"key": "Authorization", "value": "Bearer {{token}}"}],
+                    },
+                },
+            ],
+        }
+    ],
+}
+
+
+def test_postman_imports_folders_and_variables():
+    env = json.dumps({"values": [{"key": "token", "value": "new", "enabled": True},
+                                 {"key": "user", "value": "alice", "enabled": True}]})
+    items = importer.sessions(importer.from_postman(json.dumps(POSTMAN), env=env), gap=1800)
+    assert [(i["session"], i["method"], i["url"]) for i in items] == [
+        ("auth-0", "POST", "/login"),
+        ("auth-0", "GET", "/me"),
+    ]
+    assert items[0]["body"] == b'{"user":"alice"}'
+    assert items[1]["headers"]["authorization"] == "Bearer new"
+
+
+def test_postman_detected_and_env_loaded(tmp_path):
+    f = tmp_path / "api.json"
+    f.write_text(json.dumps(POSTMAN))
+    assert importer.detect(f) == "postman"
+    items = importer.load(f, env=json.dumps({"token": "t", "user": "bob"}))
+    assert items[1]["headers"]["authorization"] == "Bearer t"
