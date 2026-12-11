@@ -22,3 +22,26 @@ def test_mismatch_text_truncates():
     out = report.mismatch_text(row, limit=2)
     assert out.splitlines()[0] == "#7 GET /x"
     assert "... 8 more" in out
+
+
+def test_markdown_table():
+    rows = [
+        (1, "GET /a", "g", "match", []),
+        (2, "GET /a", "g", "mismatch", []),
+        (3, "GET /b", "g", "flaky", []),
+        (4, "GET /a", "g", "accepted", []),
+    ]
+    out = report.markdown_table(summarize(rows))
+    assert "| name | parity | match | acc | miss | flaky | err |" in out
+    assert "| `GET /a` | 66.7% | 1 | 1 | 1 | 0 | 0 |" in out
+    assert "| `GET /b` | n/a | 0 | 0 | 0 | 1 | 0 |" in out
+    assert "**overall** 66.7%" in out
+
+
+def test_json_report():
+    import json
+    rows = [(1, "GET /a", "g", "match", [])]
+    summary = summarize(rows)
+    parsed = json.loads(report.json_report(summary))
+    assert parsed["parity"] == 1.0
+    assert parsed["endpoints"]["GET /a"]["match"] == 1

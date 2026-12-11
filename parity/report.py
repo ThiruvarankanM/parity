@@ -1,3 +1,6 @@
+import json
+
+
 def pct(v) -> str:
     return "  n/a" if v is None else f"{v * 100:5.1f}%"
 
@@ -27,6 +30,32 @@ def table(summary: dict, by: str = "endpoints") -> str:
         f"{t.get('flaky', 0)} flaky, {t.get('error', 0)} error)"
     )
     return "\n".join(lines)
+
+
+def markdown_table(summary: dict, by: str = "endpoints") -> str:
+    rows = summary.get(by, {})
+    lines = [
+        "| name | parity | match | acc | miss | flaky | err |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for name, c in rows.items():
+        lines.append(
+            f"| `{name}` | {pct(c['parity']).strip()} | {c.get('match', 0)} | "
+            f"{c.get('accepted', 0)} | {c.get('mismatch', 0)} | "
+            f"{c.get('flaky', 0)} | {c.get('error', 0)} |"
+        )
+    t = summary.get("totals", {})
+    lines.append(
+        f"\n**overall** {pct(summary.get('parity')).strip()} "
+        f"({t.get('match', 0)} match, {t.get('accepted', 0)} accepted, "
+        f"{t.get('mismatch', 0)} mismatch, "
+        f"{t.get('flaky', 0)} flaky, {t.get('error', 0)} error)"
+    )
+    return "\n".join(lines)
+
+
+def json_report(summary: dict) -> str:
+    return json.dumps(summary, indent=2)
 
 
 def mismatch_text(row: dict, limit: int = 8) -> str:

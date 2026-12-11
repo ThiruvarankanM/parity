@@ -135,7 +135,12 @@ def cmd_report(cfg, conn, args):
     run = db.get_run(conn, args.run)
     if not run["summary"]:
         sys.exit(f"run {args.run} has no results (status {run['status']})")
-    print(report.table(run["summary"], args.by))
+    if args.format == "markdown":
+        print(report.markdown_table(run["summary"], args.by))
+    elif args.format == "json":
+        print(report.json_report(run["summary"]))
+    else:
+        print(report.table(run["summary"], args.by))
 
 
 def cmd_mismatches(cfg, conn, args):
@@ -226,6 +231,7 @@ def parser() -> argparse.ArgumentParser:
     s = sub.add_parser("report", help="print a run's parity table")
     s.add_argument("--run", type=int, required=True)
     s.add_argument("--by", choices=["endpoints", "groups"], default="endpoints")
+    s.add_argument("--format", choices=["text", "markdown", "json"], default="text")
 
     s = sub.add_parser("mismatches", help="show mismatching requests of a run")
     s.add_argument("--run", type=int, required=True)
