@@ -34,6 +34,7 @@ Each session is replayed after a reset, so both sides start from the same state.
 reset: {kind: sqlite, file: data/app.db, snapshot: seed.db}         # copy a clean file back
 reset: {kind: postgres, url: "postgresql://…/app", sql: reset.sql}
 reset: {kind: mysql, url: "mysql://root:pw@localhost:3306/app", sql: reset.sql}
+reset: {kind: mssql, url: "mssql://sa:pw@localhost:1433/app", sql: reset.sql}
 reset: {kind: mongodb, url: "mongodb://localhost/app", dump: seed/}  # drop, then mongorestore
 reset: {kind: redis, url: "redis://localhost:6379/0"}               # FLUSHDB
 reset: {kind: docker, container: api}            # restart, wait for the side's url

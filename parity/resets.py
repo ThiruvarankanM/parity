@@ -18,6 +18,15 @@ def _mysql(r, url):
             f"-u {quote(u.username or 'root')} {quote(u.path.lstrip('/'))} < {quote(r['sql'])}")
 
 
+def _mssql(r, url):
+    u = urlsplit(r["url"])
+    pw = f"SQLCMDPASSWORD={quote(u.password)} " if u.password else ""
+    host = f"{u.hostname or 'localhost'},{u.port or 1433}"
+    db = u.path.lstrip("/")
+    db_flag = f"-d {quote(db)} " if db else ""
+    return f"{pw}sqlcmd -S {quote(host)} -U {quote(u.username or 'sa')} {db_flag}-i {quote(r['sql'])} -b"
+
+
 def _mongodb(r, url):
     cmd = f"mongosh {quote(r['url'])} --quiet --eval 'db.dropDatabase()'"
     if r.get("dump"):
@@ -56,8 +65,9 @@ def wait(url: str, seconds: int = 60) -> str:
             f"sleep 0.2; done; curl -s -o /dev/null {quote(url)}; }}")
 
 
-KINDS = {"sqlite": _sqlite, "postgres": _postgres, "mysql": _mysql, "mongodb": _mongodb,
-         "redis": _redis, "docker": _docker, "compose": _compose, "http": _http, "cmd": _cmd}
+KINDS = {"sqlite": _sqlite, "postgres": _postgres, "mysql": _mysql, "mssql": _mssql,
+         "mongodb": _mongodb, "redis": _redis, "docker": _docker, "compose": _compose,
+         "http": _http, "cmd": _cmd}
 
 
 # turns `reset:` (one step or a list) into one shell command, steps run in order

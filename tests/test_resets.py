@@ -11,6 +11,8 @@ def test_presets_build_commands():
         "redis-cli -u redis://h:6379/2 FLUSHDB >/dev/null")
     my = resets.command({"kind": "mysql", "url": "mysql://u:p w@db:3307/app", "sql": "r.sql"}, "")
     assert my == "MYSQL_PWD='p w' mysql -h db -P 3307 -u u app < r.sql"
+    ms = resets.command({"kind": "mssql", "url": "mssql://sa:p w@db:1433/app", "sql": "r.sql"}, "")
+    assert ms == "SQLCMDPASSWORD='p w' sqlcmd -S db,1433 -U sa -d app -i r.sql -b"
     mongo = resets.command({"kind": "mongodb", "url": "mongodb://h/app", "dump": "seed"}, "")
     assert "db.dropDatabase()" in mongo and "mongorestore" in mongo
     both = resets.command([{"kind": "http", "url": "http://x/reset"},
