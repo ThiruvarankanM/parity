@@ -19,7 +19,8 @@ By the end, you will have:
   ```sh
   uv tool install git+https://github.com/ThiruvarankanM/parity@v0.1.0
   ```
-- **Node.js** (for the Express port) and **Flask** (`pip install flask`) for the old app
+- **Flask** (`pip install flask`) for the old app, **Node.js** with `npm i express better-sqlite3` for the new one
+- The `sqlite3` command-line tool
 
 ---
 
@@ -82,6 +83,13 @@ CREATE TABLE todos (
 INSERT INTO todos (title, created_at) VALUES ('Buy milk', '2026-01-01T00:00:00+00:00');
 ```
 
+Build a clean snapshot from it, and give each service its own copy:
+
+```sh
+sqlite3 seed.db < seed.sql
+cp seed.db old_todos.db && cp seed.db new_todos.db
+```
+
 Start the old service:
 
 ```sh
@@ -97,26 +105,21 @@ Create `parity.yaml` in your project root:
 ```yaml
 target: todo-tutorial
 store: postgresql://postgres@localhost:5432/parity
+traffic: traffic.py
 
 old:
   url: http://127.0.0.1:8601
-  reset:
-    kind: sqlite
-    path: old_todos.db
-    sql: seed.sql
+  reset: {kind: sqlite, file: old_todos.db, snapshot: seed.db}
 
 new:
   url: http://127.0.0.1:8602
-  reset:
-    kind: sqlite
-    path: new_todos.db
-    sql: seed.sql
+  reset: {kind: sqlite, file: new_todos.db, snapshot: seed.db}
 
-endpoints:
-  - GET /todos
-  - POST /todos
-  - DELETE /todos/:id
+endpoints: [GET /todos, POST /todos, DELETE /todos/:id]
 ```
+
+Before each session Parity copies `seed.db` back over the service's database, so every
+replay starts from the same state.
 
 Initialize Parity's Postgres store:
 
@@ -128,28 +131,37 @@ parity init
 
 ## 3. Record or Import Traffic
 
-### Option A: Live recording with `parity record`
+### Option A: Record with `parity record`
 
-Start Parity's recording proxy in front of the old service:
+`parity record` starts a recording proxy in front of the old service and runs the
+`traffic:` script through it. Create `traffic.py`; each session resets the data, then sends
+a few requests tagged with an `X-Parity-Session` header:
 
-```sh
-parity record --name r1 --listen 127.0.0.1:8600
+```python
+import httpx
+
+STEPS = [("GET", "/todos", None), ("POST", "/todos", {"title": "Write tests"}),
+         ("GET", "/todos", None), ("DELETE", "/todos/1", None), ("DELETE", "/todos/999", None)]
+
+
+def run(base_url, reset, seed=7, sessions=3, on_session=None):
+    with httpx.Client(base_url=base_url) as http:
+        for i in range(sessions):
+            reset()
+            for method, path, body in STEPS:
+                http.request(method, path, json=body, headers={"X-Parity-Session": f"s{i}"})
+            if on_session:
+                on_session(f"s{i}", len(STEPS))
+    return sessions * len(STEPS)
 ```
 
-Send a few requests through the proxy (`:8600`):
-
 ```sh
-curl -s http://127.0.0.1:8600/todos
-curl -s -X POST http://127.0.0.1:8600/todos -H "Content-Type: application/json" -d '{"title":"Write tests"}'
-curl -s -X DELETE http://127.0.0.1:8600/todos/1
-curl -s -X DELETE http://127.0.0.1:8600/todos/999
+parity record --name r1 --sessions 3
 ```
-
-Stop `parity record` with `Ctrl+C` when done.
 
 ### Option B: Import an existing trace with `parity import`
 
-If you already have a HAR file, GoReplay log, or access log:
+If you already have a HAR file, GoReplay log, access log or OpenAPI spec:
 
 ```sh
 parity import trace.har --name r1
@@ -171,7 +183,10 @@ Parity resets `old_todos.db` before each session, replays the requests, and mark
 
 ## 5. Port the App to Express
 
-Create `new_app.js` (using `express` and `better-sqlite3`):
+Create `new_app.js` (using `express` and `better-sqlite3`). Two details make it match
+Flask byte for byte: the `Content-Type` has no `charset`, and timestamps use Python's
+`isoformat()` style (`…000+00:00`, not `…Z`). Leave either out and Parity flags it on the
+first replay as a `header` or `shape` mismatch, which is exactly what it is for.
 
 ```js
 const express = require("express");
@@ -181,26 +196,29 @@ const app = express();
 app.use(express.json());
 const db = new Database("new_todos.db");
 
+// same Content-Type and timestamp format as Flask
+const json = (res, status, body) =>
+  res.status(status).setHeader("Content-Type", "application/json").end(JSON.stringify(body));
+const now = () => new Date().toISOString().replace("Z", "000+00:00");
+
 app.get("/todos", (req, res) => {
   const rows = db.prepare("SELECT id, title, created_at FROM todos ORDER BY id").all();
-  res.json(rows);
+  json(res, 200, rows);
 });
 
 app.post("/todos", (req, res) => {
   const { title } = req.body || {};
-  if (!title) return res.status(400).json({ error: "title is required" });
-  const created_at = new Date().toISOString();
+  if (!title) return json(res, 400, { error: "title is required" });
+  const created_at = now();
   const info = db.prepare("INSERT INTO todos (title, created_at) VALUES (?, ?)").run(title, created_at);
-  res.status(201).json({ id: info.lastInsertRowid, title, created_at });
+  json(res, 201, { id: Number(info.lastInsertRowid), title, created_at });
 });
 
 app.delete("/todos/:id", (req, res) => {
   const info = db.prepare("DELETE FROM todos WHERE id = ?").run(req.params.id);
-  if (info.changes === 0) {
-    // Intentional difference: slightly more descriptive error message
-    return res.status(404).json({ error: "todo not found" });
-  }
-  res.status(204).send();
+  // intentional difference: a clearer error message
+  if (info.changes === 0) return json(res, 404, { error: "todo not found" });
+  res.status(204).type("text/html; charset=utf-8").end();
 });
 
 app.listen(8602, () => console.log("Express app listening on 8602"));
@@ -216,21 +234,24 @@ node new_app.js
 
 ## 6. Run `parity replay` and Read `mismatches`
 
-Replay the recording against both services:
+Replay the recording against the new service:
 
 ```sh
 parity replay --recording r1 --min 0.99
 ```
 
-Because `DELETE /todos/999` returned `{"error": "todo not found"}` instead of `{"error": "not found"}`, the replay will report a mismatch and exit non-zero.
+`replay` prints the run id (e.g. `run 2`) and a score of 80%. Because `DELETE /todos/999` returned `{"error": "todo not found"}` instead of `{"error": "not found"}`, the replay will report a mismatch and exit non-zero.
 
 Inspect the exact diff with:
 
 ```sh
-parity mismatches
+parity mismatches --run 2
 ```
 
-You will see the request ID, endpoint (`DELETE /todos/:id`), JSON path (`$.error`), and both the old and new values.
+```
+#5 DELETE /todos/999
+  value    $.error: 'not found' -> 'todo not found'
+```
 
 ---
 
@@ -243,7 +264,7 @@ accept:
   - endpoint: DELETE /todos/:id
     kind: value
     path: "$.error"
-    reason: "new service returns 'todo not found' instead of 'not found' (status is still 404)"
+    reason: "new service says 'todo not found' instead of 'not found' (status is still 404)"
 ```
 
 Re-run `parity replay`:
