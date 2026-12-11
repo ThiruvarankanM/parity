@@ -23,4 +23,6 @@ compare:
   ignore: []
   unordered: []
 
-accept: []
+accept:
+  - {endpoint: DELETE /api/todos/:id/, kind: header, path: "$.content-type",
+     reason: "204 has no body; Django labels the empty body text/html, FastAPI sends no content-type"}
