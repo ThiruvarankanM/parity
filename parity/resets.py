@@ -34,9 +34,10 @@ def _redis(r, url):
 
 def _elasticsearch(r, url):
     base = r["url"].rstrip("/")
-    cmd = f"curl -fsS -o /dev/null -X DELETE {quote(f'{base}/{r[\"index\"]}')}"
+    index = quote(f"{base}/{r['index']}?ignore_unavailable=true")
+    cmd = f"curl -fsS -o /dev/null -X DELETE {index}"
     if r.get("bulk"):
-        cmd += (f" && curl -fsS -o /dev/null -H 'Content-Type: application/x-ndjson' "
+        cmd += (" && curl -fsS -o /dev/null -H 'Content-Type: application/x-ndjson' "
                 f"--data-binary @{quote(r['bulk'])} {quote(f'{base}/_bulk?refresh=true')}")
     return cmd
 
