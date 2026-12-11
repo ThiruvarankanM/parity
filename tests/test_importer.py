@@ -78,8 +78,10 @@ def test_load_saves(conn, tmp_path):
 
 
 POSTMAN = {
-    "info": {"name": "demo", "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
-    "variable": [{"key": "base", "value": "http://localhost:8080"}, {"key": "token", "value": "old"}],
+    "info": {"name": "demo",
+             "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
+    "variable": [{"key": "base", "value": "http://localhost:8080"},
+                 {"key": "token", "value": "old"}],
     "item": [
         {
             "name": "auth",
@@ -117,3 +119,11 @@ def test_postman_imports_folders_and_variables():
     ]
     assert items[0]["body"] == b'{"user":"alice"}'
     assert items[1]["headers"]["authorization"] == "Bearer new"
+
+
+def test_postman_detected_and_env_loaded(tmp_path):
+    f = tmp_path / "api.json"
+    f.write_text(json.dumps(POSTMAN))
+    assert importer.detect(f) == "postman"
+    items = importer.load(f, env=json.dumps({"token": "t", "user": "bob"}))
+    assert items[1]["headers"]["authorization"] == "Bearer t"

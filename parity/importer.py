@@ -187,30 +187,22 @@ def from_openapi(text: str) -> list[dict]:
             for i, (_, u, m, q, h, b) in enumerate(ops)]
 
 
-def _load_postman_env(env: dict[str, str] | str | None) -> dict[str, str]:
-    if not env:
-        return {}
-    if isinstance(env, str):
-        data = json.loads(env)
-    else:
-        data = env
-    if "values" in data and isinstance(data["values"], list):
-        return {
-            v["key"]: str(v.get("value", ""))
-            for v in data["values"]
-            if v.get("enabled", True) and "key" in v
-        }
+def _postman_env(text: str | None) -> dict[str, str]:
+    data = json.loads(text) if text else {}
+    if isinstance(data.get("values"), list):
+        return {v["key"]: str(v.get("value", "")) for v in data["values"]
+                if v.get("enabled", True) and "key" in v}
     return {str(k): str(v) for k, v in data.items()}
 
 
-def from_postman(text: str, env: dict[str, str] | str | None = None) -> list[dict]:
+def from_postman(text: str, env: str | None = None) -> list[dict]:
     col = json.loads(text)
     vars_ = {
         v["key"]: str(v.get("value", ""))
         for v in col.get("variable", [])
         if "key" in v
     }
-    vars_.update(_load_postman_env(env))
+    vars_.update(_postman_env(env))
 
     def sub(s: str) -> str:
         return re.sub(r"\{\{([^}]+)\}\}", lambda m: vars_.get(m.group(1).strip(), m.group(0)), s)
@@ -261,25 +253,16 @@ def detect(path: Path) -> str:
         return "har"
     if name.endswith(".gor"):
         return "goreplay"
-    if name.endswith(".postman_collection.json"):
+    if name.endswith(".json") and "schema.getpostman.com" in path.read_text(errors="replace"):
         return "postman"
-    if name.endswith(".json"):
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-            schema = (data.get("info") or {}).get("schema", "")
-            if "postman" in schema or ("item" in data and "openapi" not in data and "swagger" not in data):
-                return "postman"
-        except Exception:
-            pass
-        return "openapi"
-    if name.endswith((".yaml", ".yml")):
+    if name.endswith((".yaml", ".yml", ".json")):
         return "openapi"
     return "log"
 
 
 def load(path: Path, fmt: str | None = None, gap: float = 1800,
          headers: dict[str, str] | None = None,
-         env: dict[str, str] | str | None = None) -> list[dict]:
+         env: str | None = None) -> list[dict]:
     fmt = fmt or detect(path)
     data = path.read_bytes()
     items = {"har": lambda: from_har(data.decode()),

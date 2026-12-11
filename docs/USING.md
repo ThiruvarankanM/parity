@@ -55,6 +55,7 @@ Three ways in:
 | GoReplay capture (`gor --output-file`) | `parity import requests.gor --name r1` |
 | nginx / Apache access log (combined) | `parity import access.log --name r1` (GET/HEAD only: logs have no bodies) |
 | OpenAPI 3 / Swagger 2 spec | `parity import openapi.yaml --name r1 --header "Authorization: Bearer x"` |
+| Postman v2.1 collection | `parity import api.postman_collection.json --name r1 --env dev.postman_environment.json` |
 
 Requests are grouped into sessions by client (IP, or the `X-Parity-Session` header) and
 split after `--gap` seconds of quiet (default 1800). Recorded responses are optional: the
