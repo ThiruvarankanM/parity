@@ -15,6 +15,10 @@ replays the same traffic against both, and loops until every response matches.
 
 **Live results:** [thiruvarankanm.github.io/parity](https://thiruvarankanm.github.io/parity/) (read-only snapshot of the real runs)
 
+**▶ Watch the 90-second demo:**
+
+[![Parity demo video: a rewrite scores 38.9%, Parity shows the 3 bugs, the fixed rewrite scores 100%](docs/img/video-thumbnail.png)](https://youtu.be/6obhjHkeyqI)
+
 ## Try it in one minute
 
 Needs Go 1.26+ and a running Postgres. No config needed.
