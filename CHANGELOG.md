@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Added
+- Example target `targets/django-todo`: a Django todo API ported to FastAPI, 9.6% → 100% (#24, #6).
+
 ## 0.2.0 — 2026-12-11
 
 First release with community contributions.

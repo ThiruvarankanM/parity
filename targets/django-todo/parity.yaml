@@ -1,0 +1,28 @@
+# A Django todo API (old) ported to FastAPI (new). Both use SQLite and start from seed.db.
+target: django-todo
+store: ${PG_URL:-postgresql://postgres@localhost:5432}/parity_django
+traffic: traffic.py
+
+old:
+  url: http://127.0.0.1:${OLD_PORT:-8611}
+  reset: {kind: sqlite, file: old.db, snapshot: seed.db}
+
+new:
+  url: http://127.0.0.1:${NEW_PORT:-8612}
+  reset: {kind: sqlite, file: new.db, snapshot: seed.db}
+
+endpoints:
+  - GET /api/todos/
+  - POST /api/todos/
+  - GET /api/todos/:id/
+  - PATCH /api/todos/:id/
+  - DELETE /api/todos/:id/
+
+compare:
+  headers: [content-type]
+  ignore: []
+  unordered: []
+
+accept:
+  - {endpoint: DELETE /api/todos/:id/, kind: header, path: "$.content-type",
+     reason: "204 has no body; Django labels the empty body text/html, FastAPI sends no content-type"}

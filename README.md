@@ -102,7 +102,7 @@ parity baseline --recording r1             # old vs old: learn what is noise
 parity replay --recording r1 --min 0.99    # old vs new: fail below 99%
 ```
 
-New here? The [15-minute tutorial](docs/TUTORIAL.md) walks through it. Full example: [targets/gotify](targets/gotify) (Go → Jac).
+New here? The [15-minute tutorial](docs/TUTORIAL.md) walks through it. Full examples: [targets/django-todo](targets/django-todo) (Django → FastAPI, small) and [targets/gotify](targets/gotify) (Go → Jac).
 
 ## What it handles
 
@@ -133,6 +133,9 @@ Porting the RealWorld "Conduit" API from **Express + Prisma (Node.js)** to **Fas
 
 It also found bugs in the **old** service, like responses leaking other users' **password hashes**.
 See [FINDINGS.md](FINDINGS.md) and [docs/RESULTS.md](docs/RESULTS.md).
+
+A smaller **Django → FastAPI** port went from **9.6%** to **100%** on 199 requests: Parity caught
+4 bugs, including blank titles being saved. See [targets/django-todo](targets/django-todo).
 
 <details>
 <summary><b>Why not just write tests?</b></summary>
