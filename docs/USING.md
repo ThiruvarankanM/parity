@@ -36,6 +36,7 @@ reset: {kind: postgres, url: "postgresql://…/app", sql: reset.sql}
 reset: {kind: mysql, url: "mysql://root:pw@localhost:3306/app", sql: reset.sql}
 reset: {kind: mongodb, url: "mongodb://localhost/app", dump: seed/}  # drop, then mongorestore
 reset: {kind: redis, url: "redis://localhost:6379/0"}               # FLUSHDB
+reset: {kind: elasticsearch, url: "http://localhost:9200", index: "shop-*", bulk: seed.ndjson}
 reset: {kind: docker, container: api}            # restart, wait for the side's url
 reset: {kind: compose, service: api}             # recreate the service with fresh volumes
 reset: {kind: http, url: "http://localhost:8080/test/reset"}        # app's own reset hook
