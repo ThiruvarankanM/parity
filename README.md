@@ -31,6 +31,16 @@ a total that loses its rounding. Your users won't miss them.
 Parity treats the **old service as the spec**. It replays what real users did and scores the
 new service per endpoint, so "the port looks right" becomes **"the port is 100% the same, on 1,986 real requests."**
 
+## Watch the demo
+
+<div align="center">
+
+<a href="https://youtu.be/6obhjHkeyqI"><img src="docs/img/video-thumbnail.png" alt="Watch the Parity demo on YouTube" width="720"></a>
+
+**[▶ Watch on YouTube](https://youtu.be/6obhjHkeyqI)** · 90 seconds · a rewrite scores 38.9%, Parity shows the 3 bugs, the fix reaches 100%
+
+</div>
+
 ## Try it in one minute
 
 Needs Go 1.26+ and a running Postgres. No config needed.
