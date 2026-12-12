@@ -1,6 +1,7 @@
 import base64
 import json
 import re
+import warnings
 from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
@@ -13,6 +14,7 @@ DROP = {"host", "content-length", "connection", "keep-alive", "transfer-encoding
 GOR_SEP = "\n\U0001f435\U0001f648\U0001f649\n"
 LOG_LINE = re.compile(r'(\S+) \S+ \S+ \[([^\]]+)\] "(\S+) (\S+)[^"]*" (\d{3})')
 SAFE = {"GET", "HEAD", "OPTIONS"}
+POSTMAN_MULTIPART_BOUNDARY = "----parity-postman"
 
 
 def _path(url: str) -> str:
@@ -195,6 +197,33 @@ def _postman_env(text: str | None) -> dict[str, str]:
     return {str(k): str(v) for k, v in data.items()}
 
 
+def _postman_formdata(parts: list[dict], sub) -> tuple[bytes, str]:
+    fields = []
+    for part in parts:
+        if part.get("disabled") or "key" not in part:
+            continue
+        name = sub(str(part["key"]))
+        if part.get("type") == "file":
+            warnings.warn(f"Postman formdata file field {name!r} was skipped", stacklevel=2)
+            continue
+        fields.append((name, sub(str(part.get("value", "")))))
+
+    boundary = POSTMAN_MULTIPART_BOUNDARY
+    field_text = "\n".join(value for field in fields for value in field)
+    while boundary in field_text:
+        boundary += "-"
+
+    chunks = []
+    for name, value in fields:
+        name = name.replace("\\", "\\\\").replace('"', '\\"').replace("\r", "").replace("\n", "")
+        chunks.append(
+            f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n'
+            f"{value}\r\n"
+        )
+    chunks.append(f"--{boundary}--\r\n")
+    return "".join(chunks).encode(), boundary
+
+
 def from_postman(text: str, env: str | None = None) -> list[dict]:
     col = json.loads(text)
     vars_ = {
@@ -239,6 +268,10 @@ def from_postman(text: str, env: str | None = None) -> list[dict]:
                         if not p.get("disabled") and "key" in p
                     ]
                     body = "&".join(pairs).encode()
+                elif mode == "formdata":
+                    body, boundary = _postman_formdata(b.get("formdata", []), sub)
+                    hdrs = [(key, value) for key, value in hdrs if key.lower() != "content-type"]
+                    hdrs.append(("Content-Type", f"multipart/form-data; boundary={boundary}"))
                 else:
                     body = b""
             out.append(_ex(folder, len(out), method, raw_url, _headers(hdrs), body))

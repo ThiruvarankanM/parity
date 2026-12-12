@@ -4,6 +4,8 @@
 
 ### Added
 - Example target `targets/django-todo`: a Django todo API ported to FastAPI, 9.6% → 100% (#24, #6).
+- Postman imports now preserve enabled text fields from `formdata` request bodies as multipart
+  data and warn when file fields are skipped.
 
 ## 0.2.0 — 2026-12-11
 

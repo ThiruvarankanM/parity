@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from parity import db, importer
 
 HAR = {"log": {"entries": [
@@ -103,6 +105,22 @@ POSTMAN = {
                         "header": [{"key": "Authorization", "value": "Bearer {{token}}"}],
                     },
                 },
+                {
+                    "name": "profile",
+                    "request": {
+                        "method": "POST",
+                        "url": "{{base}}/profile",
+                        "header": [{"key": "Content-Type", "value": "multipart/form-data"}],
+                        "body": {
+                            "mode": "formdata",
+                            "formdata": [
+                                {"key": "user", "value": "{{user}}", "type": "text"},
+                                {"key": "role", "value": "admin", "disabled": True},
+                                {"key": "avatar", "type": "file", "src": "avatar.png"},
+                            ],
+                        },
+                    },
+                },
             ],
         }
     ],
@@ -112,18 +130,30 @@ POSTMAN = {
 def test_postman_imports_folders_and_variables():
     env = json.dumps({"values": [{"key": "token", "value": "new", "enabled": True},
                                  {"key": "user", "value": "alice", "enabled": True}]})
-    items = importer.sessions(importer.from_postman(json.dumps(POSTMAN), env=env), gap=1800)
+    with pytest.warns(UserWarning, match="file field 'avatar' was skipped"):
+        items = importer.sessions(importer.from_postman(json.dumps(POSTMAN), env=env), gap=1800)
     assert [(i["session"], i["method"], i["url"]) for i in items] == [
         ("auth-0", "POST", "/login"),
         ("auth-0", "GET", "/me"),
+        ("auth-0", "POST", "/profile"),
     ]
     assert items[0]["body"] == b'{"user":"alice"}'
     assert items[1]["headers"]["authorization"] == "Bearer new"
+    assert items[2]["headers"]["content-type"] == (
+        "multipart/form-data; boundary=----parity-postman"
+    )
+    assert items[2]["body"] == (
+        b"------parity-postman\r\n"
+        b'Content-Disposition: form-data; name="user"\r\n\r\n'
+        b"alice\r\n"
+        b"------parity-postman--\r\n"
+    )
 
 
 def test_postman_detected_and_env_loaded(tmp_path):
     f = tmp_path / "api.json"
     f.write_text(json.dumps(POSTMAN))
     assert importer.detect(f) == "postman"
-    items = importer.load(f, env=json.dumps({"token": "t", "user": "bob"}))
+    with pytest.warns(UserWarning, match="file field 'avatar' was skipped"):
+        items = importer.load(f, env=json.dumps({"token": "t", "user": "bob"}))
     assert items[1]["headers"]["authorization"] == "Bearer t"
