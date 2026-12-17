@@ -49,6 +49,7 @@ def test_json_report():
 
 def test_mismatches_formats(monkeypatch, capsys):
     import json
+
     from parity import cli
 
     rows = [{"request_id": 7, "method": "GET", "url": "/example",
@@ -73,6 +74,7 @@ def test_mismatches_formats(monkeypatch, capsys):
 
 def test_mismatches_empty_formats(monkeypatch, capsys):
     import json
+
     from parity import cli
 
     monkeypatch.setattr(cli.db, "mismatches", lambda *args: [])
