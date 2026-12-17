@@ -1,5 +1,6 @@
 import argparse
 import importlib.util
+import json
 import os
 import shutil
 import signal
@@ -155,6 +156,9 @@ def cmd_report(cfg, conn, args):
 def cmd_mismatches(cfg, conn, args):
     rows = db.mismatches(conn, args.run, [args.endpoint] if args.endpoint else None,
                          args.group, args.limit)
+    if args.format == "json":
+        print(json.dumps(rows, indent=2))
+        return
     for row in rows:
         print(report.mismatch_text(row))
     if not rows:
@@ -330,6 +334,7 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--endpoint")
     s.add_argument("--group")
     s.add_argument("--limit", type=int, default=10)
+    s.add_argument("--format", choices=["text", "json"], default="text")
 
     s = sub.add_parser("findings", help="write what the recording reveals about the old service")
     s.add_argument("--recording", required=True)

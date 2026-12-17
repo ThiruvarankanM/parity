@@ -45,3 +45,41 @@ def test_json_report():
     parsed = json.loads(report.json_report(summary))
     assert parsed["parity"] == 1.0
     assert parsed["endpoints"]["GET /a"]["match"] == 1
+
+
+def test_mismatches_formats(monkeypatch, capsys):
+    import json
+
+    from parity import cli
+
+    rows = [{"request_id": 7, "method": "GET", "url": "/example",
+             "diffs": [{"kind": "value", "path": "$.a", "old": 1, "new": 2}]}]
+    calls = []
+
+    def mismatches(conn, run, endpoints, group, limit):
+        calls.append((conn, run, endpoints, group, limit))
+        return rows
+
+    monkeypatch.setattr(cli.db, "mismatches", mismatches)
+    conn = object()
+    argv = ["mismatches", "--run", "4", "--endpoint", "GET /example",
+            "--group", "g", "--limit", "2"]
+    for options in ([], ["--format", "text"]):
+        cli.cmd_mismatches(None, conn, cli.parser().parse_args(argv + options))
+        assert capsys.readouterr().out == report.mismatch_text(rows[0]) + "\n"
+    cli.cmd_mismatches(None, conn, cli.parser().parse_args(argv + ["--format", "json"]))
+    assert json.loads(capsys.readouterr().out) == rows
+    assert calls == [(conn, 4, ["GET /example"], "g", 2)] * 3
+
+
+def test_mismatches_empty_formats(monkeypatch, capsys):
+    import json
+
+    from parity import cli
+
+    monkeypatch.setattr(cli.db, "mismatches", lambda *args: [])
+    argv = ["mismatches", "--run", "4"]
+    cli.cmd_mismatches(None, None, cli.parser().parse_args(argv))
+    assert capsys.readouterr().out == "no mismatches\n"
+    cli.cmd_mismatches(None, None, cli.parser().parse_args(argv + ["--format", "json"]))
+    assert json.loads(capsys.readouterr().out) == []
